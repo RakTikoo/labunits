@@ -27,6 +27,9 @@ It does conversion **only**: no reference ranges, no flagging, no
 (Python 3.10+, no dependencies, runs offline). Details under
 [Install](#install).
 
+
+![labunits terminal demo](docs/demo.gif)
+
 ## Demo
 
 ```console
