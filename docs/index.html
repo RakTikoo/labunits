@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How do I convert a whole lab-results CSV between conventional and SI units? — labunits by RakTikoo</title>
+<meta name="description" content="Converting lab results between US conventional units and SI units is analyte-specific and is mostly done one value at a time in a web page, where the result cannot enter a dataset. labunits batch-converts whole columns of a lab-results CSV, writes the factor it used next to every converted column, and refuses analytes with no verified fixed factor.">
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; color: #1a1a1a; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.7rem; line-height: 1.25; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.92em; }
+  pre { background: #f6f6f6; padding: 0.8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.7rem; text-align: left; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; font-size: 0.9rem; color: #555; }
+  a { color: #0b5cad; }
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "labunits by RakTikoo",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "sameAs": "https://github.com/RakTikoo/labunits"
+}
+</script>
+</head>
+<body>
+
+<h1>How do I convert a whole lab-results CSV between conventional and SI units?</h1>
+
+<p><strong>US labs report mass per volume (mg/dL, ng/dL). Most of the
+world reports amount of substance per volume (mmol/L, µmol/L).
+Converting is analyte-specific — it depends on the molecule's weight,
+so a generic unit library cannot do it — and today it is mostly done
+one value at a time in a web page, where the result cannot enter a
+dataset.</strong></p>
+
+<p><a href="https://github.com/RakTikoo/labunits">labunits</a>
+batch-converts whole columns of a lab-results CSV between conventional
+(US) and SI units, offline, keeps the original columns, and writes the
+factor it used next to every converted column, so each number can be
+checked by hand. It ships only the factors that could be verified
+against two independent authorities, and prints a written refusal for
+everything else. It does conversion <strong>only</strong>: no
+reference ranges, no flagging, no "abnormal" calls, no
+interpretation.</p>
+
+<blockquote>
+<p><strong>Research / educational tool. Not a medical device. Verify
+every converted value against your laboratory's own reporting before
+any clinical use.</strong></p>
+</blockquote>
+
+<h2>What ships, and what is refused</h2>
+
+<table>
+  <tr><th>Category</th><th>What labunits does</th></tr>
+  <tr><td>Shipped: 60 analytes</td><td>58 with a linear factor (glucose, total / HDL / LDL cholesterol, triglycerides, creatinine, bilirubin total and direct, calcium total and ionized, magnesium, inorganic phosphorus, uric acid, iron, TIBC, lactate, ethanol, urea, vitamins D / B12 / C / A / E, folate, cortisol, testosterone, estradiol, progesterone, total T4, free T4, total T3, acetaminophen, salicylate, digoxin, phenytoin, valproic acid, carbamazepine, C-peptide, homocysteine, zinc, copper, selenium, lead, albumin, total protein, haemoglobin, CRP, fibrinogen, ferritin, prealbumin, apolipoproteins A-I and B, IgG, sodium, potassium, chloride, bicarbonate, lithium), plus HbA1c by master equation and BUN → urea. Run <code>labunits list</code> for the exact table with units and factors.</td></tr>
+  <tr><td>HbA1c</td><td>Not a factor: % (NGSP) and mmol/mol (IFCC) are linked by the NGSP–IFCC master equation, <code>mmol/mol = (% − 2.152) / 0.09148</code>, implemented in both directions.</td></tr>
+  <tr><td>BUN → urea</td><td>BUN is the mass of the nitrogen inside urea; SI labs report urea, the whole molecule. Converting a <code>bun</code> column produces <code>bun__mmol_L_urea</code> — the analyte name changes on purpose. Urea reported directly in mg/dL is a separate analyte key, <code>urea</code>.</td></tr>
+  <tr><td>Refused in code</td><td>Insulin (published µIU/mL → pmol/L factors disagree; preparation- and assay-dependent), the enzyme activities ALT, AST, alkaline phosphatase, GGT, LDH, CK, amylase and lipase, lipoprotein(a), ammonia, transferrin, troponin I and T, and TSH (mIU/L in both systems — nothing to convert). The tool prints the reason and converts nothing.</td></tr>
+</table>
+
+<h2>How each factor was verified</h2>
+
+<p>Every shipped factor passed <strong>two</strong> independent
+authorities:</p>
+
+<ol>
+  <li><strong>The AMA Manual of Style</strong>, Table 17.5-2,
+  "Selected Laboratory Tests, With Conversion Factors" (the table JAMA
+  Network journals use).</li>
+  <li><strong>An independent check</strong>, recorded per analyte in
+  the source: molar-mass derivations for molar conversions,
+  exact SI prefix arithmetic cross-checked against second published
+  conversion tables for mass/volume rescalings, the valence rule for
+  monovalent electrolytes, the NGSP's own published master equation
+  for HbA1c, and the AMA factor plus a first-principles derivation
+  for BUN → urea.</li>
+</ol>
+
+<p>An analyte ships only after its factor checks out twice; every
+other AMA-table entry that was not re-verified is excluded entirely
+and returns an unknown-analyte error.</p>
+
+<h2>Install</h2>
+
+<pre><code>pip install git+https://github.com/RakTikoo/labunits</code></pre>
+
+<p>Requires Python ≥ 3.10. Standard library only — no dependencies.
+Everything runs offline. Other routes — a release wheel, pipx, uv,
+Homebrew, Scoop — are in the
+<a href="https://github.com/RakTikoo/labunits">repository</a>.</p>
+
+<p>One value at a time:</p>
+
+<pre><code>$ labunits convert-one --analyte glucose --value 100 --from conventional --to si
+100 mg/dL = 5.55 mmol/L
+  mmol/L = mg/dL * 0.0555
+  source: AMA Manual of Style, Table 17.5-2, factor 0.0555; verified against: molar-mass derivation 10/180.156 = 0.05551</code></pre>
+
+<h2>Guides</h2>
+
+<ul>
+  <li><a href="convert-a-lab-results-csv-between-conventional-and-si-units.html">How to convert a lab-results CSV between conventional and SI units</a> — the full demo run on the shipped example file, the output with its factor columns, and the refusal you get for insulin, with the real output.</li>
+  <li><a href="numbers.html">Measured results</a> — the analyte and test counts and the version, taken from the repository README.</li>
+</ul>
+
+<h2>Honest limits</h2>
+
+<ul>
+  <li><strong>Factors are the published, rounded ones.</strong> The AMA factors are rounded (cholesterol × 0.0259, not 0.025864…), so a converted value can differ in the last digit from a molar-mass-exact calculation, and round-tripping through a printed report is not bit-exact. The published worked pairs in <code>labunits check</code> show the size of this: cholesterol 200 mg/dL → 5.18 here, 5.17 in tables computed from the unrounded factor.</li>
+  <li><strong>Triglycerides</strong> are a mixture of molecules; the shipped factor is the published standard (standardised on triolein), not an exact constant for any individual sample.</li>
+  <li><strong>Unit systems are stated, not detected.</strong> <code>--from</code> / <code>--to</code> are required, never guessed, and they must differ. If your file is actually in SI and you say <code>--from conventional</code>, the tool will convert it wrongly and the factor column will faithfully document the mistake. Check one known value by hand first — that is what the factor column is for.</li>
+  <li><strong>One analyte per column, one system per file.</strong> Mixed-unit files need one run per system.</li>
+  <li><strong>Not a medical device.</strong> Research/educational use. No reference ranges are applied and no result is interpreted. Verify before clinical use.</li>
+</ul>
+
+<p>The full limits list is in the
+<a href="https://github.com/RakTikoo/labunits">repository README</a>.</p>
+
+<footer>
+  <p><a href="https://github.com/RakTikoo/labunits">labunits by RakTikoo</a> — free and open source (MIT)</p>
+</footer>
+
+</body>
+</html>
