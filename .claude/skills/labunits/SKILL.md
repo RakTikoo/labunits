@@ -20,8 +20,10 @@ printed. Conversion only: no reference ranges, no flagging, no interpretation.
 ## Install
 
 ```bash
-pip install git+https://github.com/RakTikoo/labunits
+pip install labunits-cli
 ```
+
+From source: `pip install git+https://github.com/RakTikoo/labunits`
 
 This provides the `labunits` command. `labunits list` shows the shipped
 analytes with units and factors; verify an install with `labunits check`

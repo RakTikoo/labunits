@@ -23,7 +23,7 @@ converted column, so each number can be checked by hand.
 It does conversion **only**: no reference ranges, no flagging, no
 "abnormal" calls, no interpretation.
 
-**Quick install:** `pip install git+https://github.com/RakTikoo/labunits`
+**Quick install:** `pip install labunits-cli`
 (Python 3.10+, no dependencies, runs offline). Details under
 [Install](#install).
 
@@ -91,8 +91,10 @@ That refusal is the product, as much as the conversions are.
 ## Install
 
 ```console
-$ pip install git+https://github.com/RakTikoo/labunits
+$ pip install labunits-cli
 ```
+
+From source: `pip install git+https://github.com/RakTikoo/labunits`
 
 Requires Python ≥ 3.10. **Standard library only** — no dependencies.
 Everything runs offline.
