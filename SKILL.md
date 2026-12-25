@@ -26,7 +26,9 @@ pip install labunits-cli
 From source: `pip install git+https://github.com/RakTikoo/labunits`
 
 This provides the `labunits` command. `labunits list` shows the shipped
-analytes with units and factors; verify an install with `labunits check`
+analytes with units and factors; `labunits list --csv` prints the same
+table as CSV (`analyte,conventional_unit,si_unit,factor`, with
+`equation` for HbA1c and BUN). Verify an install with `labunits check`
 (12 published worked pairs, PASS/FAIL).
 
 ## Run

@@ -351,6 +351,40 @@ class CliConvertTests(unittest.TestCase):
         self.assertIn("glucose", proc.stdout)
         self.assertIn("insulin", proc.stdout)  # in the refused list
 
+    def test_list_csv_matches_analyte_table(self):
+        proc = run_cli("list", "--csv")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        reader = csv.DictReader(proc.stdout.splitlines())
+        self.assertEqual(
+            reader.fieldnames,
+            ["analyte", "conventional_unit", "si_unit", "factor"])
+        rows = {row["analyte"]: row for row in reader}
+        self.assertEqual(len(rows), len(ANALYTES) + 2)
+        self.assertEqual(
+            rows["glucose"],
+            {"analyte": "glucose", "conventional_unit": "mg/dL",
+             "si_unit": "mmol/L", "factor": "0.0555"})
+        for key, info in ANALYTES.items():
+            row = rows[key]
+            self.assertEqual(row["conventional_unit"], info["conv_unit"], key)
+            self.assertEqual(row["si_unit"], info["si_unit"], key)
+            self.assertEqual(row["factor"], f"{info['factor']:g}", key)
+
+    def test_list_csv_marks_equation_analytes(self):
+        proc = run_cli("list", "--csv")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        rows = {row["analyte"]: row
+                for row in csv.DictReader(proc.stdout.splitlines())}
+        self.assertEqual(rows["hba1c"]["factor"], "equation")
+        self.assertEqual(rows["bun"]["factor"], "equation")
+
+    def test_list_plain_output_has_no_csv_header(self):
+        proc = run_cli("list")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("analyte,conventional_unit", proc.stdout)
+        self.assertTrue(
+            proc.stdout.startswith("key "), proc.stdout.splitlines()[0])
+
 
 if __name__ == "__main__":
     unittest.main()
