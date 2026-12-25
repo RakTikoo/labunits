@@ -136,6 +136,7 @@ labunits convert FILE --columns analyte,analyte,... --from conventional|si --to 
 labunits convert FILE --spec spec.csv              --from conventional|si --to si|conventional [--out FILE]
 labunits convert-one --analyte KEY --value N --from conventional|si --to si|conventional
 labunits list
+labunits list --csv
 labunits check
 ```
 
@@ -153,6 +154,12 @@ labunits check
   empty; a non-numeric, negative or non-finite cell (`nan`, `inf`,
   `1_000`, …) aborts the run with the row and column named —
   nothing is silently skipped or silently converted.
+- `labunits list --csv` — prints the same table as CSV, one row per
+  analyte with the header `analyte,conventional_unit,si_unit,factor`.
+  Rows come from the same table the converter uses, so scripts get
+  the exact factors without a hand copy. HbA1c and BUN are not
+  simple factors: their factor cell reads `equation` rather than a
+  made-up number.
 - `labunits check` re-runs 12 published worked pairs (glucose
   100 mg/dL = 5.55 mmol/L, cholesterol 200 mg/dL ≈ 5.17 mmol/L,
   HbA1c 7.0 % = 53 mmol/mol, BUN 14 mg/dL = urea 5.0 mmol/L, …)
@@ -234,7 +241,11 @@ C-peptide, homocysteine, zinc, copper, selenium, lead, albumin,
 total protein, haemoglobin, CRP, fibrinogen, ferritin, prealbumin,
 apolipoproteins A-I and B, IgG, sodium, potassium, chloride,
 bicarbonate, lithium), plus HbA1c by master equation and BUN → urea.
-Run `labunits list` for the exact table with units and factors.
+Run `labunits list` for the exact table with units and factors, or
+`labunits list --csv` for the same facts as a machine-readable CSV.
+
+In that CSV the factor column reads `equation` for HbA1c and BUN,
+because neither is a simple multiplier.
 
 **Refused in code** (the tool prints the reason and converts
 nothing): insulin (published µIU/mL → pmol/L factors disagree;

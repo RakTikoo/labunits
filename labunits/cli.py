@@ -67,7 +67,10 @@ def build_parser():
                      choices=core.SYSTEMS,
                      help="unit system to convert to (required)")
 
-    sub.add_parser("list", help="print the verified analyte table")
+    listing = sub.add_parser("list", help="print the verified analyte table")
+    listing.add_argument("--csv", action="store_true",
+                         help="print the table as CSV with header "
+                              "analyte,conventional_unit,si_unit,factor")
     sub.add_parser("check", help="verify against published worked pairs")
     return parser
 
@@ -255,7 +258,23 @@ def cmd_convert_one(args):
     return 0
 
 
-def cmd_list(_args):
+def _list_csv_rows():
+    rows = [["analyte", "conventional_unit", "si_unit", "factor"]]
+    for key in ("hba1c", "bun"):
+        info = core.analyte_info(key)
+        rows.append([key, info["conv_unit"], info["si_unit"], "equation"])
+    for key in sorted(ANALYTES):
+        info = core.analyte_info(key)
+        rows.append([key, info["conv_unit"], info["si_unit"],
+                     f"{info['factor']:g}"])
+    return rows
+
+
+def cmd_list(args):
+    if args.csv:
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer.writerows(_list_csv_rows())
+        return 0
     print(f"{'key':26} {'conventional':16} {'SI':16} factor (conv -> SI)")
     print("-" * 100)
     for key in ("hba1c", "bun"):
