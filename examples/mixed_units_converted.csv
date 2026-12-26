@@ -1,0 +1,4 @@
+patient,glucose_mmol,creat_mgdl,a1c_pct,bun_mgdl,glucose_mmol__mg_dL,glucose_mmol__factor,creat_mgdl__umol_L,creat_mgdl__factor,a1c_pct__mmol_mol_IFCC,a1c_pct__factor,bun_mgdl__mmol_L_urea,bun_mgdl__factor
+M001,7.2,1.0,7.0,14,129.73,mg/dL = mmol/L / 0.0555,88.4,umol/L = mg/dL * 88.4,52.9952,mmol/mol = (% - 2.152) / 0.09148,4.998,urea mmol/L = BUN mg/dL * 0.357
+M002,5.55,0.8,5.9,10,100,mg/dL = mmol/L / 0.0555,70.72,umol/L = mg/dL * 88.4,40.9707,mmol/mol = (% - 2.152) / 0.09148,3.57,urea mmol/L = BUN mg/dL * 0.357
+M003,4.0,0.6,5.2,8,72.0721,mg/dL = mmol/L / 0.0555,53.04,umol/L = mg/dL * 88.4,33.3188,mmol/mol = (% - 2.152) / 0.09148,2.856,urea mmol/L = BUN mg/dL * 0.357

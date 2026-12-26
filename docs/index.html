@@ -117,7 +117,7 @@ Homebrew, Scoop — are in the
   <li><strong>Factors are the published, rounded ones.</strong> The AMA factors are rounded (cholesterol × 0.0259, not 0.025864…), so a converted value can differ in the last digit from a molar-mass-exact calculation, and round-tripping through a printed report is not bit-exact. The published worked pairs in <code>labunits check</code> show the size of this: cholesterol 200 mg/dL → 5.18 here, 5.17 in tables computed from the unrounded factor.</li>
   <li><strong>Triglycerides</strong> are a mixture of molecules; the shipped factor is the published standard (standardised on triolein), not an exact constant for any individual sample.</li>
   <li><strong>Unit systems are stated, not detected.</strong> <code>--from</code> / <code>--to</code> are required, never guessed, and they must differ. If your file is actually in SI and you say <code>--from conventional</code>, the tool will convert it wrongly and the factor column will faithfully document the mistake. Check one known value by hand first — that is what the factor column is for.</li>
-  <li><strong>One analyte per column, one system per file.</strong> Mixed-unit files need one run per system.</li>
+  <li><strong>One analyte per column; mixed units only through the spec file.</strong> A <code>--columns</code> run converts the whole file in one stated system; for mixed-unit files, declare <code>from_unit</code> and <code>to_unit</code> per row in a <code>--spec</code> file.</li>
   <li><strong>Not a medical device.</strong> Research/educational use. No reference ranges are applied and no result is interpreted. Verify before clinical use.</li>
 </ul>
 
