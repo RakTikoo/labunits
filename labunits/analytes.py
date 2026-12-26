@@ -201,6 +201,50 @@ ANALYTES = {
     for key, name, conv, si, factor, mw, power, second in _ROWS
 }
 
+# Basis-conditional analytes: the reported basis is part of the value,
+# so the tool converts only when the caller states it explicitly. Each
+# basis carries its own shipped entry with ``factor``, ``ama`` (the AMA
+# Manual of Style, Table 17.5-2 value for that basis), ``second`` (the
+# independent molar-mass derivation, factor = 10**mw_power / molar_mass)
+# and the ``refusal`` printed when no basis is declared -- the same
+# message ammonia printed while it sat in REFUSED.
+BASIS_ANALYTES = {
+    "ammonia": {
+        "key": "ammonia",
+        "refusal": (
+            "ammonia is reported on two different bases -- as nitrogen "
+            "(AMA factor 0.714 from ug/dL) and as NH3 (factor 0.587) -- "
+            "and labunits cannot tell from a CSV column which basis a "
+            "value uses. Guessing would risk a 20% error, so it refuses."),
+        "bases": {
+            "n": {
+                "label": "as nitrogen (N)",
+                "conv_unit": "ug/dL",
+                "si_unit": "umol/L",
+                "factor": 0.714,
+                "molar_mass": 14.007,
+                "mw_power": 1,
+                "ama": "AMA Manual of Style, Table 17.5-2, ammonia "
+                       "(as nitrogen), factor 0.714",
+                "second": "molar-mass derivation (elemental N, PubChem "
+                          "standard atomic weight 14.007): 10/14.007 = 0.7139",
+            },
+            "nh3": {
+                "label": "as NH3",
+                "conv_unit": "ug/dL",
+                "si_unit": "umol/L",
+                "factor": 0.587,
+                "molar_mass": 17.031,
+                "mw_power": 1,
+                "ama": "AMA Manual of Style, Table 17.5-2, ammonia "
+                       "(as NH3), factor 0.587",
+                "second": "molar-mass derivation (NH3, PubChem molar mass "
+                          "17.031): 10/17.031 = 0.5872",
+            },
+        },
+    },
+}
+
 # Analytes this tool REFUSES, with the reason printed to the user.
 # Refusing is a feature: none of these has one fixed, assay-independent
 # factor, so any number the tool printed would be a guess.
@@ -285,11 +329,6 @@ REFUSED = {
         "(U/L), not a concentration. Activity depends on the assay "
         "method and conditions, so labunits does not convert enzyme "
         "activities."),
-    "ammonia": (
-        "ammonia is reported on two different bases -- as nitrogen "
-        "(AMA factor 0.714 from ug/dL) and as NH3 (factor 0.587) -- "
-        "and labunits cannot tell from a CSV column which basis a "
-        "value uses. Guessing would risk a 20% error, so it refuses."),
     "transferrin": (
         "transferrin is a glycoprotein with variable glycosylation, "
         "so it has no single molar mass and no exact molar factor; "

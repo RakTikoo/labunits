@@ -56,6 +56,10 @@ def build_parser():
                            "(required)")
     conv.add_argument("--out", default=None,
                       help="output CSV (default: <input>_converted.csv)")
+    conv.add_argument("--ammonia-basis", default=None,
+                      choices=("n", "nh3"),
+                      help="ammonia reporting basis: n (as nitrogen) "
+                           "or nh3 (as NH3); required to convert ammonia")
 
     one = sub.add_parser("convert-one", help="convert a single value")
     one.add_argument("--analyte", required=True)
@@ -66,6 +70,10 @@ def build_parser():
     one.add_argument("--to", dest="to_system", default=None,
                      choices=core.SYSTEMS,
                      help="unit system to convert to (required)")
+    one.add_argument("--ammonia-basis", default=None,
+                     choices=("n", "nh3"),
+                     help="ammonia reporting basis: n (as nitrogen) "
+                          "or nh3 (as NH3); required to convert ammonia")
 
     listing = sub.add_parser("list", help="print the verified analyte table")
     listing.add_argument("--csv", action="store_true",
@@ -164,7 +172,8 @@ def cmd_convert(args):
 
     # Resolve every analyte BEFORE touching data: a refused or
     # unknown analyte aborts the whole run, with its reason.
-    resolved = [(core.resolve_analyte(a), col) for a, col in pairs]
+    resolved = [(core.resolve_analyte(a, args.ammonia_basis), col)
+                for a, col in pairs]
     seen_cols = set()
     for _, col in resolved:
         if col in seen_cols:
@@ -188,7 +197,7 @@ def cmd_convert(args):
     new_fields = list(fieldnames)
     additions = []  # (key, column, converted_name, factor_name)
     for key, col in resolved:
-        unit = core.target_unit(key, to_system)
+        unit = core.target_unit(key, to_system, args.ammonia_basis)
         safe_unit = (unit.replace(" ", "_").replace("/", "_")
                      .replace("(", "").replace(")", "")
                      .replace("%", "pct"))
@@ -212,8 +221,10 @@ def cmd_convert(args):
                 continue
             value = _parse_cell(raw, r, col)
             row[conv_name] = core.format_value(
-                core.convert_value(key, value, from_system, to_system))
-            row[factor_name] = core.factor_label(key, from_system)
+                core.convert_value(key, value, from_system, to_system,
+                                   args.ammonia_basis))
+            row[factor_name] = core.factor_label(key, from_system,
+                                                 args.ammonia_basis)
             converted_cells += 1
 
     if args.out:
@@ -234,9 +245,10 @@ def cmd_convert(args):
           f"from {args.file}")
     print(f"  direction : {from_system} -> {to_system}")
     for key, col, conv_name, _ in additions:
-        info = core.analyte_info(key)
+        info = core.analyte_info(key, args.ammonia_basis)
         print(f"  {col} ({info['name']}): "
-              f"{core.factor_label(key, from_system)} -> {conv_name}")
+              f"{core.factor_label(key, from_system, args.ammonia_basis)} "
+              f"-> {conv_name}")
     print(f"  output    : {out_path}")
     print("  note      : conversion only -- no reference ranges, "
           "no flags, no interpretation.")
@@ -245,15 +257,16 @@ def cmd_convert(args):
 
 def cmd_convert_one(args):
     from_system, to_system = _systems(args)
-    key = core.resolve_analyte(args.analyte)
-    result = core.convert_value(key, args.value, from_system, to_system)
-    info = core.analyte_info(key)
+    key = core.resolve_analyte(args.analyte, args.ammonia_basis)
+    result = core.convert_value(key, args.value, from_system, to_system,
+                                args.ammonia_basis)
+    info = core.analyte_info(key, args.ammonia_basis)
     src_unit = (info["conv_unit"] if from_system == "conventional"
                 else info["si_unit"])
-    dst_unit = core.target_unit(key, to_system)
+    dst_unit = core.target_unit(key, to_system, args.ammonia_basis)
     print(f"{args.value:g} {src_unit} = {core.format_value(result)} "
           f"{dst_unit}")
-    print(f"  {core.factor_label(key, from_system)}")
+    print(f"  {core.factor_label(key, from_system, args.ammonia_basis)}")
     print(f"  source: {info['source']}")
     return 0
 
