@@ -1,6 +1,6 @@
 ---
 name: labunits
-description: Batch-convert columns of a lab-results CSV between conventional (US) and SI units (glucose mg/dL to mmol/L, creatinine mg/dL to umol/L, HbA1c percent to mmol/mol, BUN to urea; 60 verified analytes), writing the exact factor used next to every converted column. Analytes with no single verified factor are refused with the reason. Use when asked to convert lab values or a lab CSV between conventional and SI units, or convert one lab value. Not for eGFR calculation (use egfr-batch), child growth z-scores (use growthz), de-identification checks (use safeharbor-check), or randomisation lists (use blockrandom).
+description: Batch-convert columns of a lab-results CSV between conventional (US) and SI units (glucose mg/dL to mmol/L, creatinine mg/dL to umol/L, HbA1c percent to mmol/mol, BUN to urea; 60 verified analytes plus basis-declared ammonia), writing the exact factor used next to every converted column. Analytes with no single verified factor are refused with the reason. Use when asked to convert lab values or a lab CSV between conventional and SI units, or convert one lab value. Not for eGFR calculation (use egfr-batch), child growth z-scores (use growthz), de-identification checks (use safeharbor-check), or randomisation lists (use blockrandom).
 license: MIT
 compatibility: Requires Python 3.10+, standard library only, no dependencies. Installing needs network access to GitHub; the tool itself runs fully offline.
 ---
@@ -36,6 +36,7 @@ table as CSV (`analyte,conventional_unit,si_unit,factor`, with
 ```bash
 labunits convert labs.csv --columns glucose,cholesterol_total,creatinine,hba1c,bun --from conventional --to si --out labs_si.csv
 labunits convert-one --analyte glucose --value 100 --from conventional --to si
+labunits convert-one --analyte ammonia --value 100 --from conventional --to si --ammonia-basis n
 ```
 
 - `--columns` takes comma-separated analyte keys; each key must also be
@@ -43,6 +44,11 @@ labunits convert-one --analyte glucose --value 100 --from conventional --to si
   `--spec spec.csv` (a CSV with header `analyte,column`) instead.
 - `--from` and `--to` are required, must differ, and are never guessed:
   `conventional` or `si`. You state which system your file is in.
+- `--ammonia-basis n|nh3` declares ammonia's reporting basis (`n` = as
+  nitrogen, µg/dL × 0.714 → µmol/L; `nh3` = as NH₃, × 0.587). Ammonia
+  converts only when this flag is given; without it ammonia is refused
+  with the reason. The chosen basis appears in the printed summary and
+  in the `<column>__factor` column.
 
 ## Reading the results
 
@@ -73,8 +79,11 @@ skipped or silently converted.
   and you say `--from conventional`, the tool converts it wrongly and
   the factor column faithfully documents the mistake — check one known
   value by hand first.
-- Only 60 analytes ship — each verified twice. Everything else is
-  refused by name with the reason, or fails as an unknown analyte.
+- Only 60 analytes ship unconditionally — each verified twice — plus
+  ammonia, which converts only when its basis is declared with
+  `--ammonia-basis n|nh3` (as N ×0.714, as NH₃ ×0.587) and is refused
+  without the flag. Everything else is refused by name with the reason,
+  or fails as an unknown analyte.
 - HbA1c is converted with the NGSP–IFCC master equation, not a factor.
   BUN and urea are different analytes with different keys: converting
   `bun` produces a deliberately renamed `bun__mmol_L_urea` column, and

@@ -132,9 +132,9 @@ scoop install labunits
 ## Usage
 
 ```
-labunits convert FILE --columns analyte,analyte,... --from conventional|si --to si|conventional [--out FILE]
-labunits convert FILE --spec spec.csv              --from conventional|si --to si|conventional [--out FILE]
-labunits convert-one --analyte KEY --value N --from conventional|si --to si|conventional
+labunits convert FILE --columns analyte,analyte,... --from conventional|si --to si|conventional [--out FILE] [--ammonia-basis n|nh3]
+labunits convert FILE --spec spec.csv              --from conventional|si --to si|conventional [--out FILE] [--ammonia-basis n|nh3]
+labunits convert-one --analyte KEY --value N --from conventional|si --to si|conventional [--ammonia-basis n|nh3]
 labunits list
 labunits list --csv
 labunits check
@@ -148,6 +148,12 @@ labunits check
 - `--from` / `--to` — **required, never guessed**, and they must
   differ. The tool knows each analyte's unit in each system; you
   state which system your file is in.
+- `--ammonia-basis n|nh3` — the reporting basis for ammonia, never
+  guessed either: `n` means reported as nitrogen (µg/dL × 0.714 →
+  µmol/L) and `nh3` means reported as NH₃ (× 0.587). Converting
+  ammonia requires this flag; without it ammonia is refused with the
+  same message as before. The chosen basis is named in the printed
+  summary and in the output `<column>__factor` column.
 - Output: the input columns unchanged, plus, per converted column,
   a `<column>__<target unit>` column and a `<column>__factor`
   column stating the exact factor or formula used. Empty cells stay
@@ -247,14 +253,21 @@ Run `labunits list` for the exact table with units and factors, or
 In that CSV the factor column reads `equation` for HbA1c and BUN,
 because neither is a simple multiplier.
 
+**Ammonia is basis-conditional**: it converts only when the basis is
+declared with `--ammonia-basis n` (as nitrogen, µg/dL × 0.714 →
+µmol/L; AMA Manual of Style, Table 17.5-2, verified by the molar-mass
+derivation 10/14.007 = 0.7139) or `--ammonia-basis nh3` (as NH₃,
+× 0.587; verified by 10/17.031 = 0.5872). Without the flag ammonia is
+refused with the same message as before, because the basis cannot be
+told from a CSV column.
+
 **Refused in code** (the tool prints the reason and converts
 nothing): insulin (published µIU/mL → pmol/L factors disagree;
 preparation- and assay-dependent), the enzyme activities ALT, AST,
 alkaline phosphatase, GGT, LDH, CK, amylase and lipase (activity,
 not concentration; method-dependent), lipoprotein(a) (no fixed
 factor — particle size varies between people; the AMA table says
-the same), ammonia (reported on two bases, as N ×0.714 and as NH₃
-×0.587, indistinguishable from a CSV column), transferrin (a
+the same), transferrin (a
 glycoprotein with no single molar mass), troponin I and T
 (assays not standardised against each other; modern ng/L reporting),
 and TSH (mIU/L in both systems — nothing to convert).
@@ -295,10 +308,12 @@ default; an analyte ships only after its factor checks out twice.
 $ python3 run_tests.py
 ```
 
-37 tests (stdlib `unittest`): the molar-mass re-derivation of every
+50 tests (stdlib `unittest`): the molar-mass re-derivation of every
 shipped molar factor, round-trip identity for every shipped
 analyte, the published worked pairs, HbA1c both directions plus a
-not-a-factor check, the BUN ↔ urea pair in both unit pairs, every
+not-a-factor check, the BUN ↔ urea pair in both unit pairs, ammonia
+with both declared bases (factors and basis named in the output) and
+its unchanged refusal without the flag, every
 refusal in the refused table, and CLI conversion in `--columns`
 and `--spec` modes, both directions, with clean-error cases
 (missing direction, missing column, non-numeric cell, negative /
