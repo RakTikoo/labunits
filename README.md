@@ -144,10 +144,17 @@ labunits check
   Each key must also be the name of a column in the file.
 - `--spec spec.csv` — for files whose column names are not the
   analyte keys: a CSV with header `analyte,column`, one row per
-  conversion (see `examples/spec.csv`).
+  conversion (see `examples/spec.csv`). A spec file may also have
+  optional `from_unit` and `to_unit` columns (`conventional` or
+  `si`) to state the systems for that row's column, so one run can
+  convert a mixed-unit file (see `examples/spec_mixed.csv` and the
+  `examples/mixed_units.csv` example). A spec row that leaves both
+  blank uses the run-level `--from` / `--to`; a row with only one of
+  the two is an error.
 - `--from` / `--to` — **required, never guessed**, and they must
   differ. The tool knows each analyte's unit in each system; you
-  state which system your file is in.
+  state which system your file is in. In a spec file they are the
+  default for rows that do not declare `from_unit` / `to_unit`.
 - Output: the input columns unchanged, plus, per converted column,
   a `<column>__<target unit>` column and a `<column>__factor`
   column stating the exact factor or formula used. Empty cells stay
@@ -283,8 +290,11 @@ default; an analyte ships only after its factor checks out twice.
   convert it wrongly and the factor column will faithfully document
   the mistake. Check one known value by hand first — that is what
   the factor column is for.
-- **One analyte per column, one system per file.** Mixed-unit
-  files need one run per system.
+- **One analyte per column; mixed units only through the spec
+  file.** A `--columns` run converts the whole file in one stated
+  system. For a file whose columns are not all in the same system,
+  declare `from_unit` and `to_unit` per row in a `--spec` file; the
+  per-column systems are stated by you, never detected.
 - **Not a medical device.** Research/educational use. No reference
   ranges are applied and no result is interpreted. Verify before
   clinical use.
@@ -295,7 +305,7 @@ default; an analyte ships only after its factor checks out twice.
 $ python3 run_tests.py
 ```
 
-37 tests (stdlib `unittest`): the molar-mass re-derivation of every
+48 tests (stdlib `unittest`): the molar-mass re-derivation of every
 shipped molar factor, round-trip identity for every shipped
 analyte, the published worked pairs, HbA1c both directions plus a
 not-a-factor check, the BUN ↔ urea pair in both unit pairs, every
@@ -304,7 +314,11 @@ and `--spec` modes, both directions, with clean-error cases
 (missing direction, missing column, non-numeric cell, negative /
 `nan` / `inf` / `1_000` cells, refused analyte, `--out` naming
 the input file) — all of which must fail with a one-line error and no
-output file, never a traceback.
+output file, never a traceback. Per-column `from_unit` / `to_unit`
+in the spec is covered by a mixed-unit run checked against
+converting each column separately, a partial pair and an unknown
+or identical system as clean errors, HbA1c and BUN in the
+per-column mode, and the shipped mixed example.
 
 ## Use with an AI agent
 

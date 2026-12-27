@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Measured results — labunits by RakTikoo</title>
-<meta name="description" content="labunits' own numbers, taken from the repository README on 2026-12-22: 60 shipped analytes, 37 tests, and the 12 published worked pairs re-run by labunits check; version 0.1.0.">
+<meta name="description" content="labunits' own numbers, taken from the repository README on 2026-12-26: 60 shipped analytes, 48 tests, and the 12 published worked pairs re-run by labunits check; version 0.1.0.">
 <style>
   body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; color: #1a1a1a; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
   h1 { font-size: 1.7rem; line-height: 1.25; }
@@ -35,13 +35,13 @@ numbers, so this page is short rather than padded.</p>
   <tr><td>Shipped analytes with a linear factor</td><td>58</td></tr>
   <tr><td>Non-factor conversions (HbA1c by the NGSP–IFCC master equation, and BUN → urea)</td><td>2</td></tr>
   <tr><td>Published worked pairs re-run by <code>labunits check</code></td><td>12</td></tr>
-  <tr><td>Tests (stdlib <code>unittest</code>)</td><td>37</td></tr>
+  <tr><td>Tests (stdlib <code>unittest</code>)</td><td>48</td></tr>
   <tr><td>Version the README's release links point to</td><td>0.1.0</td></tr>
 </table>
 
 <pre><code>$ python3 run_tests.py</code></pre>
 
-<p>Per the README, the 37 tests cover: the molar-mass re-derivation
+<p>Per the README, the 48 tests cover: the molar-mass re-derivation
 of every shipped molar factor (the suite re-derives every molar
 factor from the analyte's molar mass and fails if the shipped factor
 disagrees by ≥ 1 %); round-trip identity for every shipped analyte;
@@ -53,7 +53,10 @@ directions, with clean-error cases (missing direction, missing
 column, non-numeric cell, negative / <code>nan</code> /
 <code>inf</code> / <code>1_000</code> cells, refused analyte,
 <code>--out</code> naming the input file) — all of which must fail
-with a one-line error and no output file, never a traceback.</p>
+with a one-line error and no output file, never a traceback. The
+<code>--spec</code> mode also covers per-column
+<code>from_unit</code> / <code>to_unit</code> declarations for
+mixed-unit files.</p>
 
 <p>Worked pairs named in the README: glucose 100 mg/dL = 5.55
 mmol/L, cholesterol 200 mg/dL ≈ 5.17 mmol/L, HbA1c 7.0 % = 53

@@ -386,5 +386,188 @@ class CliConvertTests(unittest.TestCase):
             proc.stdout.startswith("key "), proc.stdout.splitlines()[0])
 
 
+class SpecPerColumnUnitsTests(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.addCleanup(self.td.cleanup)
+        self.dir = Path(self.td.name)
+
+    def _write(self, name, text):
+        p = self.dir / name
+        p.write_text(text)
+        return p
+
+    def test_mixed_spec_matches_separate_runs(self):
+        # One SI column and two conventional columns, each converted
+        # from its own stated system in a single run; every converted
+        # cell must equal converting that column on its own.
+        src = self._write(
+            "mixed.csv",
+            "patient,glucose_mmol,creat_mgdl,a1c_pct\n"
+            "M1,7.2,1.0,7.0\nM2,5.55,0.8,5.9\n")
+        spec = self._write(
+            "spec.csv",
+            "analyte,column,from_unit,to_unit\n"
+            "glucose,glucose_mmol,si,conventional\n"
+            "creatinine,creat_mgdl,conventional,si\n"
+            "hba1c,a1c_pct,conventional,si\n")
+        out = self.dir / "mixed_out.csv"
+        proc = run_cli("convert", str(src), "--spec", str(spec),
+                       "--from", "conventional", "--to", "si",
+                       "--out", str(out))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with out.open() as fh:
+            mixed = list(csv.DictReader(fh))
+
+        expected = {}
+        for col, analyte, frm, to in (
+                ("glucose_mmol", "glucose", "si", "conventional"),
+                ("creat_mgdl", "creatinine", "conventional", "si"),
+                ("a1c_pct", "hba1c", "conventional", "si")):
+            one = self.dir / f"one_{col}.csv"
+            one_spec = self._write(
+                f"one_{col}_spec.csv",
+                f"analyte,column\n{analyte},{col}\n")
+            p = run_cli("convert", str(src), "--spec", str(one_spec),
+                        "--from", frm, "--to", to, "--out", str(one))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            with one.open() as fh:
+                expected[col] = list(csv.DictReader(fh))
+
+        conv_cols = {
+            "glucose_mmol": "glucose_mmol__mg_dL",
+            "creat_mgdl": "creat_mgdl__umol_L",
+            "a1c_pct": "a1c_pct__mmol_mol_IFCC",
+        }
+        for i, row in enumerate(mixed):
+            for col, conv_col in conv_cols.items():
+                self.assertEqual(
+                    float(row[conv_col]),
+                    float(expected[col][i][conv_col]),
+                    f"{col} row {i}")
+                self.assertEqual(
+                    row[f"{col}__factor"],
+                    expected[col][i][f"{col}__factor"], f"{col} row {i}")
+        # Spot-check the hand arithmetic: 7.2 mmol/L / 0.0555 = 129.73.
+        self.assertAlmostEqual(
+            float(mixed[0]["glucose_mmol__mg_dL"]), 129.73, delta=0.01)
+        self.assertAlmostEqual(
+            float(mixed[1]["a1c_pct__mmol_mol_IFCC"]), 40.97, delta=0.01)
+
+    def test_spec_row_without_units_uses_run_level(self):
+        src = self._write("labs.csv", "patient,glucose\nP1,100\n")
+        spec = self._write(
+            "spec.csv", "analyte,column\nglucose,glucose\n")
+        out = self.dir / "out.csv"
+        proc = run_cli("convert", str(src), "--spec", str(spec),
+                       "--from", "conventional", "--to", "si",
+                       "--out", str(out))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("direction : conventional -> si", proc.stdout)
+        with out.open() as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertAlmostEqual(
+            float(rows[0]["glucose__mmol_L"]), 5.55, delta=0.001)
+        self.assertIn("0.0555", rows[0]["glucose__factor"])
+
+    def test_partial_unit_pair_is_clean_error(self):
+        # Only one of from_unit/to_unit is a clear row error, and the
+        # run aborts without writing an output file.
+        src = self._write("labs.csv", "patient,glucose\nP1,100\n")
+        for spec_text in (
+                "analyte,column,from_unit\nglucose,glucose,si\n",
+                "analyte,column,to_unit\nglucose,glucose,si\n"):
+            spec = self._write("spec.csv", spec_text)
+            out = self.dir / "out.csv"
+            proc = run_cli("convert", str(src), "--spec", str(spec),
+                           "--from", "conventional", "--to", "si",
+                           "--out", str(out))
+            self.assertEqual(proc.returncode, 2, spec_text)
+            self.assertIn("from_unit and to_unit", proc.stderr)
+            self.assertNotIn("Traceback", proc.stderr)
+            self.assertFalse(out.exists())
+
+    def test_unknown_unit_name_is_clean_error(self):
+        src = self._write("labs.csv", "patient,glucose\nP1,100\n")
+        spec = self._write(
+            "spec.csv",
+            "analyte,column,from_unit,to_unit\n"
+            "glucose,glucose,metric,si\n")
+        out = self.dir / "out.csv"
+        proc = run_cli("convert", str(src), "--spec", str(spec),
+                       "--from", "conventional", "--to", "si",
+                       "--out", str(out))
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("conventional", proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertFalse(out.exists())
+
+    def test_same_from_and_to_in_spec_refused(self):
+        src = self._write("labs.csv", "patient,glucose\nP1,100\n")
+        spec = self._write(
+            "spec.csv",
+            "analyte,column,from_unit,to_unit\n"
+            "glucose,glucose,si,si\n")
+        proc = run_cli("convert", str(src), "--spec", str(spec),
+                       "--from", "conventional", "--to", "si",
+                       "--out", str(self.dir / "out.csv"))
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("nothing to convert", proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+
+    def test_hba1c_and_bun_keep_special_handling_per_column(self):
+        # SI -> conventional for both specials still uses the master
+        # equation for HbA1c and urea as the SI-side analyte for BUN.
+        src = self._write(
+            "labs.csv", "patient,a1c_mmol,bun_mmol\nP1,53,5.0\n")
+        spec = self._write(
+            "spec.csv",
+            "analyte,column,from_unit,to_unit\n"
+            "hba1c,a1c_mmol,si,conventional\n"
+            "bun,bun_mmol,si,conventional\n")
+        out = self.dir / "out.csv"
+        proc = run_cli("convert", str(src), "--spec", str(spec),
+                       "--from", "conventional", "--to", "si",
+                       "--out", str(out))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with out.open() as fh:
+            rows = list(csv.DictReader(fh))
+        # (53 - 2.152) / 0.09148 = 7.0 by the inverse master equation.
+        self.assertAlmostEqual(
+            float(rows[0]["a1c_mmol__pct_NGSP"]), 7.0, delta=0.01)
+        self.assertIn("0.09148", rows[0]["a1c_mmol__factor"])
+        # 5.0 mmol/L urea / 0.357 = 14.0 mg/dL BUN.
+        self.assertAlmostEqual(
+            float(rows[0]["bun_mmol__mg_dL_as_nitrogen"]), 14.0,
+            delta=0.01)
+        self.assertIn("0.357", rows[0]["bun_mmol__factor"])
+
+    def test_shipped_mixed_example_output_matches_file(self):
+        example_in = ROOT / "examples" / "mixed_units.csv"
+        example_spec = ROOT / "examples" / "spec_mixed.csv"
+        example_out = ROOT / "examples" / "mixed_units_converted.csv"
+        out = self.dir / "mixed.csv"
+        proc = run_cli("convert", str(example_in),
+                       "--spec", str(example_spec),
+                       "--from", "conventional", "--to", "si",
+                       "--out", str(out))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(out.read_bytes(), example_out.read_bytes())
+
+    def test_spec_without_unit_columns_output_unchanged(self):
+        # Existing spec files (no from_unit/to_unit columns) keep the
+        # same summary shape: one direction line, no per-column arrow.
+        src = self._write("labs.csv", "patient,glucose\nP1,100\n")
+        spec = self._write(
+            "spec.csv", "analyte,column\nglucose,glucose\n")
+        out = self.dir / "out.csv"
+        proc = run_cli("convert", str(src), "--spec", str(spec),
+                       "--from", "conventional", "--to", "si",
+                       "--out", str(out))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("(conventional -> si)", proc.stdout)
+        self.assertNotIn("mixed", proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

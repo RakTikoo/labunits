@@ -13,6 +13,9 @@ The system of the input (--from) must be stated, never guessed, and
 the analyte of every converted column must be named explicitly --
 in --columns (column name = analyte key) or in a --spec CSV with
 `analyte,column` rows for columns whose names differ from the keys.
+A spec file may also carry optional `from_unit` and `to_unit`
+columns to state the systems per column, for mixed-unit files; a
+spec row that leaves both blank uses --from and --to.
 """
 
 from __future__ import annotations
@@ -45,11 +48,14 @@ def build_parser():
                            "must also be a column name in the file")
     conv.add_argument("--spec", default=None,
                       help="CSV with header analyte,column mapping "
-                           "analyte keys to column names")
+                           "analyte keys to column names; optional "
+                           "from_unit,to_unit columns state the "
+                           "systems for that column")
     conv.add_argument("--from", dest="from_system", default=None,
                       choices=core.SYSTEMS,
                       help="unit system of the input: conventional "
-                           "or si (required -- never guessed)")
+                           "or si (required -- never guessed; the "
+                           "default for spec rows without from_unit)")
     conv.add_argument("--to", dest="to_system", default=None,
                       choices=core.SYSTEMS,
                       help="unit system to write: conventional or si "
@@ -115,6 +121,16 @@ def _systems(args):
     return args.from_system, args.to_system
 
 
+def _spec_system(path, line, field, value):
+    if value == "":
+        return None
+    if value not in core.SYSTEMS:
+        raise LabunitsError(
+            f"spec file {path} line {line}: {field} {value!r} must be "
+            f"one of {', '.join(core.SYSTEMS)}.")
+    return value
+
+
 def _read_spec(path):
     p = Path(path)
     if not p.is_file():
@@ -136,7 +152,22 @@ def _read_spec(path):
                 raise LabunitsError(
                     f"spec file {path} line {i}: both analyte and "
                     "column are required.")
-            pairs.append((analyte, column))
+            from_unit = _spec_system(
+                path, i, "from_unit",
+                (row.get("from_unit") or "").strip())
+            to_unit = _spec_system(
+                path, i, "to_unit",
+                (row.get("to_unit") or "").strip())
+            if (from_unit is None) != (to_unit is None):
+                raise LabunitsError(
+                    f"spec file {path} line {i}: from_unit and to_unit "
+                    "must be given together, or both left blank to "
+                    "use --from and --to.")
+            if from_unit is not None and from_unit == to_unit:
+                raise LabunitsError(
+                    f"spec file {path} line {i}: from_unit and to_unit "
+                    f"are both {from_unit!r} -- nothing to convert.")
+            pairs.append((analyte, column, from_unit, to_unit))
     if not pairs:
         raise LabunitsError(f"spec file {path} names no conversions.")
     return pairs
@@ -155,7 +186,7 @@ def cmd_convert(args):
         raise LabunitsError(f"input file is empty: {args.file}")
 
     if args.columns:
-        pairs = [(name.strip(), name.strip())
+        pairs = [(name.strip(), name.strip(), None, None)
                  for name in args.columns.split(",") if name.strip()]
         if not pairs:
             raise LabunitsError("--columns named no analytes.")
@@ -164,9 +195,10 @@ def cmd_convert(args):
 
     # Resolve every analyte BEFORE touching data: a refused or
     # unknown analyte aborts the whole run, with its reason.
-    resolved = [(core.resolve_analyte(a), col) for a, col in pairs]
+    resolved = [(core.resolve_analyte(a), col, fu, tu)
+                for a, col, fu, tu in pairs]
     seen_cols = set()
-    for _, col in resolved:
+    for _, col, _, _ in resolved:
         if col in seen_cols:
             raise LabunitsError(f"column {col!r} is named twice.")
         seen_cols.add(col)
@@ -179,16 +211,18 @@ def cmd_convert(args):
         rows = list(reader)
     if not rows:
         raise LabunitsError(f"{args.file} contains no data rows.")
-    for _, col in resolved:
+    for _, col, _, _ in resolved:
         if col not in fieldnames:
             raise LabunitsError(
                 f"column {col!r} not found in {args.file}. "
                 f"Available columns: {', '.join(fieldnames)}")
 
     new_fields = list(fieldnames)
-    additions = []  # (key, column, converted_name, factor_name)
-    for key, col in resolved:
-        unit = core.target_unit(key, to_system)
+    additions = []  # (key, column, converted_name, factor_name, from, to)
+    for key, col, from_unit, to_unit in resolved:
+        col_from = from_unit or from_system
+        col_to = to_unit or to_system
+        unit = core.target_unit(key, col_to)
         safe_unit = (unit.replace(" ", "_").replace("/", "_")
                      .replace("(", "").replace(")", "")
                      .replace("%", "pct"))
@@ -200,11 +234,12 @@ def cmd_convert(args):
                     f"the input already has a {name!r} column; "
                     "refusing to overwrite it. Rename or remove it first.")
             new_fields.append(name)
-        additions.append((key, col, conv_name, factor_name))
+        additions.append((key, col, conv_name, factor_name,
+                          col_from, col_to))
 
     converted_cells = 0
     for r, row in enumerate(rows, start=2):
-        for key, col, conv_name, factor_name in additions:
+        for key, col, conv_name, factor_name, col_from, col_to in additions:
             raw = (row.get(col) or "").strip()
             if raw == "":
                 row[conv_name] = ""
@@ -212,8 +247,8 @@ def cmd_convert(args):
                 continue
             value = _parse_cell(raw, r, col)
             row[conv_name] = core.format_value(
-                core.convert_value(key, value, from_system, to_system))
-            row[factor_name] = core.factor_label(key, from_system)
+                core.convert_value(key, value, col_from, col_to))
+            row[factor_name] = core.factor_label(key, col_from)
             converted_cells += 1
 
     if args.out:
@@ -232,11 +267,28 @@ def cmd_convert(args):
 
     print(f"converted {converted_cells} values in {len(rows)} rows "
           f"from {args.file}")
-    print(f"  direction : {from_system} -> {to_system}")
-    for key, col, conv_name, _ in additions:
-        info = core.analyte_info(key)
-        print(f"  {col} ({info['name']}): "
-              f"{core.factor_label(key, from_system)} -> {conv_name}")
+    has_override = any(fu is not None for _, _, fu, _ in pairs)
+    if not has_override:
+        print(f"  direction : {from_system} -> {to_system}")
+        for key, col, conv_name, _, col_from, _ in additions:
+            info = core.analyte_info(key)
+            print(f"  {col} ({info['name']}): "
+                  f"{core.factor_label(key, col_from)} -> {conv_name}")
+    else:
+        directions = []
+        for _, _, _, _, col_from, col_to in additions:
+            if (col_from, col_to) not in directions:
+                directions.append((col_from, col_to))
+        if len(directions) == 1:
+            print(f"  direction : {directions[0][0]} -> {directions[0][1]}")
+        else:
+            print("  direction : mixed, per column "
+                  "(from_unit/to_unit in the spec)")
+        for key, col, conv_name, _, col_from, col_to in additions:
+            info = core.analyte_info(key)
+            print(f"  {col} ({info['name']}): "
+                  f"{core.factor_label(key, col_from)} -> {conv_name} "
+                  f"({col_from} -> {col_to})")
     print(f"  output    : {out_path}")
     print("  note      : conversion only -- no reference ranges, "
           "no flags, no interpretation.")

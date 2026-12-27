@@ -41,8 +41,13 @@ labunits convert-one --analyte glucose --value 100 --from conventional --to si
 - `--columns` takes comma-separated analyte keys; each key must also be
   a column in the file. If the file's column names differ, use
   `--spec spec.csv` (a CSV with header `analyte,column`) instead.
+  A spec file may add optional `from_unit` and `to_unit` columns
+  (`conventional` or `si`) to declare the systems per row, so one run
+  can convert a mixed-unit file; a row leaving both blank uses
+  `--from` / `--to`, and a row with only one of the two is an error.
 - `--from` and `--to` are required, must differ, and are never guessed:
-  `conventional` or `si`. You state which system your file is in.
+  `conventional` or `si`. You state which system your file is in; in a
+  spec file they are the default for rows without `from_unit` / `to_unit`.
 
 ## Reading the results
 
@@ -80,5 +85,6 @@ skipped or silently converted.
   `bun` produces a deliberately renamed `bun__mmol_L_urea` column, and
   using the BUN factor on a urea column (or the reverse) is the silent
   error this separation exists to prevent.
-- One analyte per column, one unit system per file; mixed-unit files
-  need one run per system.
+- One analyte per column; mixed-unit files only through a `--spec`
+  file with per-row `from_unit` / `to_unit` (stated, never detected).
+  A `--columns` run converts the whole file in one system.

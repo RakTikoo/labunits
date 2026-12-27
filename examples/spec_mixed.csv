@@ -1,0 +1,5 @@
+analyte,column,from_unit,to_unit
+glucose,glucose_mmol,si,conventional
+creatinine,creat_mgdl,conventional,si
+hba1c,a1c_pct,conventional,si
+bun,bun_mgdl

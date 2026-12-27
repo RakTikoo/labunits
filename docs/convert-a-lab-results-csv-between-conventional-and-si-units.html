@@ -88,7 +88,10 @@ the run with the row and column named — nothing is silently skipped
 or silently converted. For files whose column names are not the
 analyte keys, <code>--spec spec.csv</code> takes a CSV with header
 <code>analyte,column</code>, one row per conversion (see
-<code>examples/spec.csv</code> in the repository).</p>
+<code>examples/spec.csv</code> in the repository). Optional
+<code>from_unit</code> and <code>to_unit</code> columns state the
+systems per row, so one run can convert a mixed-unit file (see
+<code>examples/spec_mixed.csv</code>).</p>
 
 <h2>3. One value at a time</h2>
 
