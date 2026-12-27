@@ -194,6 +194,124 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(core.resolve_analyte("urea_nitrogen"), "bun")
 
 
+class AmmoniaBasisTests(unittest.TestCase):
+    REFUSAL = (
+        "refused: 'ammonia' -- ammonia is reported on two different "
+        "bases -- as nitrogen (AMA factor 0.714 from ug/dL) and as NH3 "
+        "(factor 0.587) -- and labunits cannot tell from a CSV column "
+        "which basis a value uses. Guessing would risk a 20% error, so "
+        "it refuses.")
+
+    def test_refusal_without_basis_is_unchanged(self):
+        # Without the declared basis ammonia refuses with the exact
+        # message it printed while it was in the refused table.
+        with self.assertRaises(core.LabunitsError) as ctx:
+            core.resolve_analyte("ammonia")
+        self.assertEqual(str(ctx.exception), self.REFUSAL)
+
+    def test_cli_without_basis_still_refuses(self):
+        proc = run_cli("convert-one", "--analyte", "ammonia", "--value",
+                       "100", "--from", "conventional", "--to", "si")
+        self.assertEqual(proc.returncode, 2)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertEqual(proc.stderr.strip(), "error: " + self.REFUSAL)
+
+    def test_both_bases_convert_with_their_factors(self):
+        n = core.convert_value("ammonia", 100.0, "conventional", "si",
+                               basis="n")
+        nh3 = core.convert_value("ammonia", 100.0, "conventional", "si",
+                                 basis="nh3")
+        self.assertAlmostEqual(n, 71.4, delta=0.01)
+        self.assertAlmostEqual(nh3, 58.7, delta=0.01)
+        self.assertNotAlmostEqual(n, nh3, places=0)
+        for basis in ("n", "nh3"):
+            si = core.convert_value("ammonia", 100.0, "conventional",
+                                    "si", basis=basis)
+            back = core.convert_value("ammonia", si, "si",
+                                      "conventional", basis=basis)
+            self.assertAlmostEqual(back, 100.0, places=7, msg=basis)
+
+    def test_basis_factors_have_two_authorities(self):
+        from labunits import analytes
+        bases = analytes.BASIS_ANALYTES["ammonia"]["bases"]
+        self.assertEqual(sorted(bases), ["n", "nh3"])
+        for basis, expected in (("n", 0.714), ("nh3", 0.587)):
+            entry = bases[basis]
+            self.assertEqual(entry["factor"], expected, basis)
+            self.assertTrue(entry["ama"], basis)
+            self.assertTrue(entry["second"], basis)
+            derived = 10 ** entry["mw_power"] / entry["molar_mass"]
+            rel = abs(entry["factor"] - derived) / derived
+            self.assertLess(rel, 0.01, f"{basis}: {entry['factor']} vs "
+                            f"{derived:.6g}")
+
+    def test_unknown_basis_refused(self):
+        with self.assertRaises(core.LabunitsError):
+            core.resolve_analyte("ammonia", "no3")
+        with self.assertRaises(core.LabunitsError):
+            core.convert_value("ammonia", 100.0, "conventional", "si",
+                               basis="no3")
+        with self.assertRaises(core.LabunitsError):
+            core.analyte_info("ammonia", "no3")
+
+    def test_cli_convert_one_names_basis(self):
+        for basis, value, factor in (("n", "71.4", "0.714"),
+                                     ("nh3", "58.7", "0.587")):
+            proc = run_cli("convert-one", "--analyte", "ammonia",
+                           "--value", "100", "--from", "conventional",
+                           "--to", "si", "--ammonia-basis", basis)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn(value, proc.stdout, basis)
+            self.assertIn(factor, proc.stdout, basis)
+            self.assertIn(f"ammonia basis: {basis}", proc.stdout, basis)
+
+    def test_cli_convert_csv_names_basis_in_factor_column(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "in.csv"
+            src.write_text("patient,ammonia\nP1,100\nP2,200\n")
+            out = Path(td) / "out.csv"
+            proc = run_cli("convert", str(src), "--columns", "ammonia",
+                           "--from", "conventional", "--to", "si",
+                           "--ammonia-basis", "nh3", "--out", str(out))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("ammonia basis: nh3", proc.stdout)
+            with out.open() as fh:
+                rows = list(csv.DictReader(fh))
+            self.assertAlmostEqual(
+                float(rows[0]["ammonia__umol_L"]), 58.7, delta=0.01)
+            self.assertAlmostEqual(
+                float(rows[1]["ammonia__umol_L"]), 117.4, delta=0.01)
+            self.assertIn("0.587", rows[0]["ammonia__factor"])
+            self.assertIn("ammonia basis: nh3", rows[0]["ammonia__factor"])
+
+    def test_cli_convert_csv_without_basis_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "in.csv"
+            src.write_text("patient,ammonia\nP1,100\n")
+            out = Path(td) / "out.csv"
+            proc = run_cli("convert", str(src), "--columns", "ammonia",
+                           "--from", "conventional", "--to", "si",
+                           "--out", str(out))
+            self.assertEqual(proc.returncode, 2)
+            self.assertEqual(proc.stderr.strip(), "error: " + self.REFUSAL)
+            self.assertFalse(out.exists())
+
+    def test_cli_reverse_direction_uses_basis_factor(self):
+        proc = run_cli("convert-one", "--analyte", "ammonia", "--value",
+                       "58.7", "--from", "si", "--to", "conventional",
+                       "--ammonia-basis", "nh3")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("100 ug/dL", proc.stdout)
+        self.assertIn("ammonia basis: nh3", proc.stdout)
+
+    def test_basis_flag_does_not_change_other_analytes(self):
+        self.assertEqual(core.resolve_analyte("glucose", "n"), "glucose")
+        self.assertAlmostEqual(
+            core.convert_value("glucose", 100.0, "conventional", "si",
+                               basis="n"),
+            5.55, delta=0.001)
+
+
 class InvalidValueTests(unittest.TestCase):
     def test_negative_and_nonfinite_values_refused(self):
         import math

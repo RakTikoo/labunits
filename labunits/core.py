@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import math
 
-from .analytes import ALIASES, ANALYTES, REFUSED
+from .analytes import ALIASES, ANALYTES, BASIS_ANALYTES, REFUSED
 
 SYSTEMS = ("conventional", "si")
 
@@ -55,11 +55,24 @@ class LabunitsError(Exception):
     """A clean, user-facing error (never a traceback)."""
 
 
-def resolve_analyte(name):
+def _basis_info(key, basis):
+    """The verified entry for one declared basis of a conditional analyte."""
+    entry = BASIS_ANALYTES[key]
+    if basis is None:
+        raise LabunitsError(f"refused: {key!r} -- {entry['refusal']}")
+    if basis not in entry["bases"]:
+        raise LabunitsError(
+            f"unknown {key} basis {basis!r}: state 'n' (as nitrogen) "
+            "or 'nh3' (as NH3).")
+    return entry["bases"][basis]
+
+
+def resolve_analyte(name, basis=None):
     """Return the canonical analyte key, or raise with an explanation.
 
     Refused analytes raise with their specific refusal reason;
-    unknown names raise listing what is available.
+    unknown names raise listing what is available. A basis-conditional
+    analyte converts only when its basis is declared explicitly.
     """
     key = name.strip().lower().replace("-", "_").replace(" ", "_")
     key = ALIASES.get(key, key)
@@ -67,21 +80,52 @@ def resolve_analyte(name):
         return key
     if key in ANALYTES:
         return key
+    if key in BASIS_ANALYTES:
+        entry = BASIS_ANALYTES[key]
+        if basis is None:
+            raise LabunitsError(f"refused: {name!r} -- {entry['refusal']}")
+        _basis_info(key, basis)
+        return key
     if key in REFUSED:
         raise LabunitsError(f"refused: {name!r} -- {REFUSED[key]}")
     # Also refuse if the raw spelling hits the refused table.
     raw = name.strip().lower().replace("-", "_").replace(" ", "_")
     if raw in REFUSED:
         raise LabunitsError(f"refused: {name!r} -- {REFUSED[raw]}")
-    available = ", ".join(sorted(list(ANALYTES) + ["bun", "hba1c"]))
+    available = ", ".join(
+        sorted(list(ANALYTES) + list(BASIS_ANALYTES) + ["bun", "hba1c"]))
     raise LabunitsError(
         f"unknown analyte {name!r}. labunits only converts analytes "
         f"whose factor it has verified twice. Available: {available}. "
         f"Refused (no fixed factor): {', '.join(sorted(REFUSED))}.")
 
 
-def analyte_info(key):
+def analyte_info(key, basis=None):
     """Unit/factor description for a canonical key, both systems."""
+    if key in BASIS_ANALYTES:
+        entry = BASIS_ANALYTES[key]
+        b = _basis_info(key, basis)
+        info = {
+            "key": key,
+            "name": f"{key.capitalize()}, {b['label']}",
+            "basis": basis,
+            "conv_unit": b["conv_unit"],
+            "si_unit": b["si_unit"],
+            "factor": b["factor"],
+            "molar_mass": b["molar_mass"],
+            "mw_power": b["mw_power"],
+            "second": b["second"],
+            "ama": b["ama"],
+        }
+        info["formula_conv_to_si"] = (
+            f"{info['si_unit']} = {info['conv_unit']} * "
+            f"{info['factor']:g} (ammonia basis: {basis})")
+        info["formula_si_to_conv"] = (
+            f"{info['conv_unit']} = {info['si_unit']} / "
+            f"{info['factor']:g} (ammonia basis: {basis})")
+        info["source"] = (
+            f"{info['ama']}; verified against: {info['second']}")
+        return info
     if key == "hba1c":
         return {
             "key": "hba1c", "name": "Hemoglobin A1c (HbA1c)",
@@ -134,7 +178,7 @@ def _check_value(value):
             "rather than write a plausible-looking wrong number.")
 
 
-def convert_value(key, value, from_system, to_system):
+def convert_value(key, value, from_system, to_system, basis=None):
     """Convert one numeric value. Systems must differ."""
     _check_value(value)
     if from_system not in SYSTEMS or to_system not in SYSTEMS:
@@ -154,7 +198,10 @@ def convert_value(key, value, from_system, to_system):
         if from_system == "conventional":
             return value * BUN_TO_UREA_MMOL_FACTOR
         return value / BUN_TO_UREA_MMOL_FACTOR
-    factor = ANALYTES[key]["factor"]
+    if key in BASIS_ANALYTES:
+        factor = _basis_info(key, basis)["factor"]
+    else:
+        factor = ANALYTES[key]["factor"]
     if from_system == "conventional":
         return value * factor
     return value / factor
@@ -171,16 +218,16 @@ def urea_mgdl_to_bun(urea_mgdl):
     return urea_mgdl / BUN_TO_UREA_MGDL_FACTOR
 
 
-def factor_label(key, from_system):
+def factor_label(key, from_system, basis=None):
     """The 'factor used' string written into output factor columns."""
-    info = analyte_info(key)
+    info = analyte_info(key, basis)
     if from_system == "conventional":
         return info["formula_conv_to_si"]
     return info["formula_si_to_conv"]
 
 
-def target_unit(key, to_system):
-    info = analyte_info(key)
+def target_unit(key, to_system, basis=None):
+    info = analyte_info(key, basis)
     return info["si_unit"] if to_system == "si" else info["conv_unit"]
 
 
