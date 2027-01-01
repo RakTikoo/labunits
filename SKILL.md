@@ -29,7 +29,8 @@ This provides the `labunits` command. `labunits list` shows the shipped
 analytes with units and factors; `labunits list --csv` prints the same
 table as CSV (`analyte,conventional_unit,si_unit,factor`, with
 `equation` for HbA1c and BUN). Verify an install with `labunits check`
-(12 published worked pairs, PASS/FAIL).
+(12 published worked pairs, PASS/FAIL). The coverage line lists each
+covered analyte key once and shows how many shipped analytes the pairs cover.
 
 ## Run
 

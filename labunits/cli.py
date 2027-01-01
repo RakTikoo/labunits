@@ -31,6 +31,8 @@ from . import core
 from .analytes import ANALYTES, REFUSED
 from .core import LabunitsError
 
+_EQUATION_KEYS = ("hba1c", "bun")
+
 
 def build_parser():
     parser = argparse.ArgumentParser(
@@ -325,7 +327,7 @@ def cmd_convert_one(args):
 
 def _list_csv_rows():
     rows = [["analyte", "conventional_unit", "si_unit", "factor"]]
-    for key in ("hba1c", "bun"):
+    for key in _EQUATION_KEYS:
         info = core.analyte_info(key)
         rows.append([key, info["conv_unit"], info["si_unit"], "equation"])
     for key in sorted(ANALYTES):
@@ -342,7 +344,7 @@ def cmd_list(args):
         return 0
     print(f"{'key':26} {'conventional':16} {'SI':16} factor (conv -> SI)")
     print("-" * 100)
-    for key in ("hba1c", "bun"):
+    for key in _EQUATION_KEYS:
         info = core.analyte_info(key)
         print(f"{key:26} {info['conv_unit']:16} {info['si_unit']:16} "
               f"{info['formula_conv_to_si']}")
@@ -351,7 +353,7 @@ def cmd_list(args):
         print(f"{key:26} {info['conv_unit']:16} {info['si_unit']:16} "
               f"x {info['factor']:g}")
     print()
-    print(f"{len(ANALYTES) + 2} analytes shipped "
+    print(f"{len(ANALYTES) + len(_EQUATION_KEYS)} analytes shipped "
           f"({len(ANALYTES)} linear, plus hba1c by master equation "
           "and bun -> urea).")
     print(f"{len(REFUSED)} names refused (no fixed factor): "
@@ -362,6 +364,10 @@ def cmd_list(args):
 def cmd_check(_args):
     failures, lines = core.run_check()
     print("labunits check -- built-in published worked pairs")
+    covered = sorted({key for key, *_ in core.WORKED_PAIRS})
+    total = len(ANALYTES) + len(_EQUATION_KEYS)
+    print(f"coverage: {len(covered)} of {total} shipped analytes: "
+          + ", ".join(covered))
     for line in lines:
         print(line)
     if failures:
