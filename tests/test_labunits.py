@@ -463,6 +463,17 @@ class CliConvertTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("PASS", proc.stdout)
 
+    def test_check_coverage_matches_pairs_and_shipped_table(self):
+        proc = run_cli("check")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        keys = {key for key, *_ in core.WORKED_PAIRS}
+        total = len(ANALYTES) + 2  # hba1c and bun use equations
+        expected = f"coverage: {len(keys)} of {total} shipped analytes: "
+        coverage = [line for line in proc.stdout.splitlines() if line.startswith(expected)]
+        self.assertEqual(len(coverage), 1, proc.stdout)
+        self.assertEqual(coverage[0][len(expected):].split(", "), sorted(keys))
+        self.assertIn("PASS", proc.stdout.splitlines()[-1])
+
     def test_list_subcommand(self):
         proc = run_cli("list")
         self.assertEqual(proc.returncode, 0, proc.stderr)

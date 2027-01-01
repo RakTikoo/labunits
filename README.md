@@ -176,7 +176,9 @@ labunits check
 - `labunits check` re-runs 12 published worked pairs (glucose
   100 mg/dL = 5.55 mmol/L, cholesterol 200 mg/dL ≈ 5.17 mmol/L,
   HbA1c 7.0 % = 53 mmol/mol, BUN 14 mg/dL = urea 5.0 mmol/L, …)
-  and reports PASS/FAIL.
+  and reports PASS/FAIL. It lists the distinct analyte keys covered
+  by those pairs and their count against the full shipped table.
+  Both HbA1c pairs count toward one analyte.
 
 ## The two traps
 
@@ -318,7 +320,7 @@ default; an analyte ships only after its factor checks out twice.
 $ python3 run_tests.py
 ```
 
-58 tests (stdlib `unittest`): the molar-mass re-derivation of every
+59 tests (stdlib `unittest`): the molar-mass re-derivation of every
 shipped molar factor, round-trip identity for every shipped
 analyte, the published worked pairs, HbA1c both directions plus a
 not-a-factor check, the BUN ↔ urea pair in both unit pairs, ammonia
