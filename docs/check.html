@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convert lab results between conventional and SI units — labunits web converter</title>
+<meta name="description" content="Convert a CSV of lab results between conventional (US) and SI units in your browser. Free, no install, nothing is uploaded: the real labunits runs in your browser, and it still refuses the conversions that have no fixed factor.">
+<style>
+  :root{--ink:#1c2733;--muted:#5a6a78;--line:#d4dde4;--bg:#f6f8fa;--panel:#fff;--accent:#0e7a6d;--ok:#1d7a3a;--bad:#b3261e}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  main{max-width:880px;margin:0 auto;padding:28px 18px 60px}
+  h1{font-size:28px;margin:0 0 4px} h1 .name{color:var(--accent)}
+  .sub{color:var(--muted);margin:0 0 20px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin:0 0 18px}
+  label{font-weight:600;display:block;margin-bottom:6px}
+  textarea{width:100%;min-height:130px;resize:vertical;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--ink);background:#fbfcfd}
+  textarea.small{min-height:76px}
+  input[type=text],select{font:inherit;font-size:15px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);background:#fff;width:100%}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-top:12px}
+  .grid .full{grid-column:1/-1}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+  button{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--accent);border-radius:8px;background:var(--accent);color:#fff;padding:9px 18px}
+  button.secondary{background:#fff;color:var(--accent)} button:disabled{opacity:.55;cursor:wait}
+  .status{color:var(--muted)} .verdict{font-size:20px;font-weight:700;margin:0 0 6px}
+  .verdict.valid{color:var(--ok)} .verdict.invalid{color:var(--bad)}
+  pre.out{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#fbfcfd;border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0 0}
+  table.res{border-collapse:collapse;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;margin-top:10px;display:block;overflow-x:auto}
+  table.res th,table.res td{border:1px solid var(--line);padding:4px 8px;text-align:left;white-space:nowrap}
+  .hidden{display:none}
+  .fineprint{color:var(--muted);font-size:14px} a{color:var(--accent)}
+  footer{margin-top:3rem;padding-top:1rem;border-top:1px solid #ddd;font-size:.9rem;color:#555}
+  .panel.dragging{outline:2px dashed var(--accent);outline-offset:-6px}
+</style>
+</head>
+<body>
+<main>
+  <h1><span class="name">labunits</span> — convert lab results between conventional and SI units</h1>
+  <p class="sub">
+    Paste or upload a CSV of lab results and convert its analyte columns between
+    conventional (US) and SI units. The converted columns are appended next to the
+    originals, each with the exact factor used. Conversions that have no fixed
+    factor — insulin, CRP, HbA1c reported as an estimated average glucose — are
+    <strong>refused, with the reason</strong>, here exactly as on the command line.
+    It runs entirely in your browser; <strong>nothing is uploaded</strong>.
+  </p>
+
+  <div class="panel" id="dropPanel">
+    <label for="csv">Lab results (CSV)</label>
+    <textarea id="csv" spellcheck="false" placeholder="patient,glucose,creatinine&#10;P001,100,1.0&#10;..."></textarea>
+    <div class="grid">
+      <div class="full">
+        <label for="columns">Columns to convert (analyte names, comma-separated)</label>
+        <input type="text" id="columns" placeholder="e.g. glucose,creatinine,hba1c">
+      </div>
+      <div>
+        <label for="from">From — required, never guessed</label>
+        <select id="from">
+          <option value="">— choose the source system —</option>
+          <option value="conventional">conventional (US)</option>
+          <option value="si">SI</option>
+        </select>
+      </div>
+      <div>
+        <label for="to">To — required, never guessed</label>
+        <select id="to">
+          <option value="">— choose the target system —</option>
+          <option value="conventional">conventional (US)</option>
+          <option value="si">SI</option>
+        </select>
+      </div>
+    </div>
+    <p class="fineprint">If your columns are named differently from the analyte names, or different columns are in different systems, use a spec instead:</p>
+    <label for="spec">Spec CSV (optional — replaces the columns/from/to settings)</label>
+    <textarea id="spec" class="small" spellcheck="false" placeholder="analyte,column&#10;glucose,glucose_mgdl&#10;creatinine,creat_mgdl"></textarea>
+    <p class="fineprint">A spec with from_unit/to_unit columns (si or conventional per row) converts mixed-unit files in one pass. Leave the spec empty for the plain conversion above.</p>
+    <div class="row">
+      <button id="run" disabled>Loading the converter…</button>
+      <button id="sample" class="secondary" type="button">Try the sample results</button>
+      <span><label for="file" style="display:inline;font-weight:400;">or upload a CSV:</label>
+      <input id="file" type="file" accept=".csv,text/csv"></span>
+    </div>
+    <p class="status" id="status">Loading the converter (a few seconds, first visit only)…</p>
+  </div>
+
+  <div class="panel hidden" id="resultPanel">
+    <p class="verdict" id="verdict"></p>
+    <pre class="out" id="summary"></pre>
+    <div id="tableWrap"></div>
+    <div class="row">
+      <button id="dlcsv" class="secondary" type="button">Download converted CSV</button>
+      <button id="report" class="secondary" type="button">Download shareable report (HTML)</button>
+    </div>
+    <p class="fineprint">The report is one self-contained HTML file with the conversion summary and the converted table — save it, or attach it where the results are discussed.</p>
+  </div>
+
+  <div class="panel">
+    <label for="oneAnalyte">Convert a single value</label>
+    <div class="grid" style="margin-top:0">
+      <div>
+        <label for="oneAnalyteSel" style="font-weight:400;">Analyte</label>
+        <select id="oneAnalyteSel"><option value="">— loading the analyte list —</option></select>
+      </div>
+      <div>
+        <label for="oneValue" style="font-weight:400;">Value</label>
+        <input type="text" id="oneValue" placeholder="e.g. 126">
+      </div>
+      <div>
+        <label for="oneFrom" style="font-weight:400;">From</label>
+        <select id="oneFrom">
+          <option value="">— choose —</option>
+          <option value="conventional">conventional (US)</option>
+          <option value="si">SI</option>
+        </select>
+      </div>
+      <div>
+        <label for="oneTo" style="font-weight:400;">To</label>
+        <select id="oneTo">
+          <option value="">— choose —</option>
+          <option value="conventional">conventional (US)</option>
+          <option value="si">SI</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <button id="runOne" class="secondary" type="button">Convert this value</button>
+    </div>
+    <pre class="out hidden" id="oneOut"></pre>
+    <p class="fineprint">The analyte list above is the tool's own list, read from the tool when this page loaded — including the analytes it refuses to convert, which it will refuse here too.</p>
+  </div>
+
+  <p class="fineprint">
+    The browser converter runs the same labunits code as the installable tool —
+    pure standard-library Python, the same file for file; the project's CI runs
+    both over the same files (the plain, spec and mixed-unit conversions, both
+    refusal paths, the analyte list and a single-value conversion) and requires
+    the outputs to match exactly. The installable tool adds an ammonia-basis
+    option for blood-gas analysers. Free and open source (MIT) —
+    <a href="https://github.com/RakTikoo/labunits">the labunits repository</a>
+    has the full details.
+  </p>
+
+  <footer>
+    <p><a href="index.html">labunits</a> · <a href="no-fixed-factor-for-insulin.html">Why there is no fixed factor for insulin</a></p>
+    <p><a href="https://github.com/RakTikoo/labunits">labunits by RakTikoo</a> — free and open source (MIT)</p>
+    <p>More free checkers: <a href="https://raktikoo.github.io/bjd/check.html">bjd time converter</a> · <a href="https://raktikoo.github.io/epochmatch/check.html">epochmatch catalogue matcher</a> · <a href="https://raktikoo.github.io/">all the tools at raktikoo.github.io</a></p>
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
+<script>
+"use strict";
+const SAMPLE = "patient,glucose,cholesterol_total,triglycerides,creatinine,hba1c,bun,vitamin_d_25oh,sodium\nP001,100,200,150,1.0,7.0,14,30,140\nP002,126,240,200,1.3,6.5,20,20,138\nP003,85,165,95,0.7,5.4,10,50,142\nP004,200,280,320,2.0,8.0,28,12,136\n";
+let pyodide=null, lastResult=null, lastOutCsv="", lastName="results.csv", fileBytes=null, analytes=[];
+const $=(id)=>document.getElementById(id);
+function runCli(argv){
+  pyodide.globals.set("argv", argv);
+  const jsonText=pyodide.runPython([
+    "import io, json, os, contextlib",
+    "from labunits import cli",
+    "_o, _e = io.StringIO(), io.StringIO()",
+    "try:",
+    "    with contextlib.redirect_stdout(_o), contextlib.redirect_stderr(_e):",
+    "        _code = cli.main([str(x) for x in argv.to_py()])",
+    "except SystemExit as _x:",
+    "    _code = _x.code if isinstance(_x.code, int) else 2",
+    "json.dumps({'code': _code, 'stdout': _o.getvalue(), 'stderr': _e.getvalue()})"
+  ].join("\n"));
+  return JSON.parse(jsonText);
+}
+async function init(){
+  pyodide=await loadPyodide({indexURL:"https://cdn.jsdelivr.net/pyodide/v0.27.7/full/"});
+  pyodide.FS.mkdir("/pkg"); pyodide.FS.mkdir("/pkg/labunits"); pyodide.FS.mkdir("/work");
+  for(const f of ["__init__.py","__main__.py","analytes.py","cli.py","core.py"]){
+    const r=await fetch("py/labunits/"+f); if(!r.ok) throw new Error("could not load "+f);
+    pyodide.FS.writeFile("/pkg/labunits/"+f, await r.text());
+  }
+  pyodide.runPython("import sys; sys.path.insert(0,'/pkg')");
+  const listRes=runCli(["list","--csv"]);
+  analytes=listRes.stdout.trim().split("\n").slice(1).map(ln=>ln.split(",")[0]).filter(Boolean);
+  const sel=$("oneAnalyteSel"); sel.innerHTML="";
+  const first=document.createElement("option"); first.value=""; first.textContent="— choose the analyte —"; sel.appendChild(first);
+  analytes.forEach(a=>{ const o=document.createElement("option"); o.value=a; o.textContent=a; sel.appendChild(o); });
+  $("status").textContent="Converter ready — "+analytes.length+" analytes. It runs the same code as the labunits tool you can install, here in your browser.";
+  const b=$("run"); b.disabled=false; b.textContent="Convert the CSV";
+}
+function esc(s){return String(s).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function detectColumns(){
+  const head=($("csv").value.split("\n")[0]||"").split(",").map(s=>s.trim());
+  const found=head.filter(h=>analytes.includes(h));
+  if(found.length && !$("columns").value.trim()) $("columns").value=found.join(",");
+}
+async function runConvert(){
+  const text=$("csv").value;
+  if(!fileBytes && !text.trim()){ $("status").textContent="Paste a CSV, upload one, or use the sample first."; return; }
+  const bytes=fileBytes||new TextEncoder().encode(text);
+  pyodide.globals.set("inp", bytes);
+  pyodide.runPython("open('/work/in.csv','wb').write(bytes(inp.to_py()))");
+  const argv=["convert","/work/in.csv","--out","/work/out.csv"];
+  const spec=$("spec").value.trim();
+  if(spec){
+    pyodide.globals.set("specText", spec);
+    pyodide.runPython("open('/work/spec.csv','w').write(specText)");
+    argv.push("--spec","/work/spec.csv");
+  } else if($("columns").value.trim()){
+    argv.push("--columns", $("columns").value.trim());
+  }
+  if(!spec){
+    if($("from").value) argv.push("--from", $("from").value);
+    if($("to").value) argv.push("--to", $("to").value);
+  } else {
+    if($("from").value) argv.push("--from", $("from").value);
+    if($("to").value) argv.push("--to", $("to").value);
+  }
+  try{ pyodide.FS.unlink("/work/out.csv"); }catch(e){}
+  const res=runCli(argv);
+  let outCsv="";
+  try{ outCsv=pyodide.FS.readFile("/work/out.csv",{encoding:"utf8"}); }catch(e){}
+  lastResult=res; lastOutCsv=outCsv; showResult();
+}
+function showResult(){
+  const r=lastResult, panel=$("resultPanel"); panel.classList.remove("hidden");
+  const v=$("verdict");
+  if(r.code===0){
+    v.textContent="CONVERTED"; v.className="verdict valid";
+    $("summary").textContent=r.stdout.replaceAll("/work/","").trim();
+  }else{
+    v.textContent="REFUSED — nothing converted"; v.className="verdict invalid";
+    $("summary").textContent=(r.stderr||"").trim()||(r.stdout||"").trim();
+  }
+  const wrap=$("tableWrap"); wrap.innerHTML="";
+  if(r.code===0 && lastOutCsv){
+    const lines=lastOutCsv.trim().split("\n");
+    const t=document.createElement("table"); t.className="res";
+    lines.slice(0,7).forEach((ln,i)=>{
+      const tr=document.createElement("tr");
+      ln.split(",").forEach(c=>{const cell=document.createElement(i===0?"th":"td"); cell.textContent=c; tr.appendChild(cell);});
+      t.appendChild(tr);
+    });
+    wrap.appendChild(t);
+    if(lines.length>7){ const p=document.createElement("p"); p.className="fineprint"; p.textContent="Showing the first 6 of "+(lines.length-1)+" rows — the download has all of them."; wrap.appendChild(p); }
+  }
+  panel.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function buildReport(){
+  const when=new Date().toISOString().slice(0,16).replace("T"," ")+" UTC";
+  const rows=lastOutCsv.trim().split("\n").map((ln,i)=>"<tr>"+ln.split(",").map(c=>"<"+(i===0?"th":"td")+">"+esc(c)+"</"+(i===0?"th":"td")+">").join("")+"</tr>").join("\n");
+  return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>labunits conversion report — "+esc(lastName)+"</title><style>body{font:15px/1.55 -apple-system,'Segoe UI',Roboto,sans-serif;color:#1c2733;max-width:980px;margin:0 auto;padding:28px 18px}table{border-collapse:collapse;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace}td,th{border:1px solid #d4dde4;padding:4px 8px}pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#f6f8fa;border:1px solid #d4dde4;border-radius:8px;padding:10px}footer{margin-top:2rem;color:#5a6a78;font-size:.9rem}</style></head><body>"
+    +"<h1>labunits conversion report</h1><p>Converted "+esc(lastName)+" on "+esc(when)+", in the browser — nothing was uploaded.</p><pre>"+esc((lastResult.stdout||"").replaceAll("/work/","").trim())+"</pre>"
+    +"<table>"+rows+"</table>"
+    +"<footer><p>Checked by <a href=\"https://raktikoo.github.io/tools/labunits/\">labunits</a> · <a href=\"https://github.com/RakTikoo/labunits\">labunits by RakTikoo</a> — free and open source (MIT)</p></footer></body></html>";
+}
+$("run").addEventListener("click", runConvert);
+$("sample").addEventListener("click", ()=>{
+  fileBytes=null; lastName="labs.csv";
+  $("csv").value=SAMPLE; $("spec").value="";
+  $("columns").value="glucose,cholesterol_total,triglycerides,creatinine,hba1c,bun,vitamin_d_25oh,sodium";
+  $("from").value="conventional"; $("to").value="si";
+  if(pyodide) runConvert();
+});
+$("runOne").addEventListener("click", ()=>{
+  const out=$("oneOut");
+  if(!pyodide) return;
+  if(!$("oneAnalyteSel").value||!$("oneValue").value.trim()||!$("oneFrom").value||!$("oneTo").value){
+    out.classList.remove("hidden"); out.textContent="Choose the analyte, the value, and both systems — labunits does not guess any of them."; return;
+  }
+  const res=runCli(["convert-one","--analyte",$("oneAnalyteSel").value,"--value",$("oneValue").value.trim(),"--from",$("oneFrom").value,"--to",$("oneTo").value]);
+  out.classList.remove("hidden");
+  out.textContent=(res.code===0?res.stdout:(res.stderr||res.stdout)).trim();
+});
+async function loadFile(file){
+  if(!file) return;
+  lastName=file.name; fileBytes=new Uint8Array(await file.arrayBuffer());
+  $("csv").value=await file.text(); detectColumns();
+}
+$("file").addEventListener("change", (ev)=>{ loadFile(ev.target.files[0]); });
+const dropPanel=$("dropPanel");
+["dragenter","dragover"].forEach(t=>dropPanel.addEventListener(t,(ev)=>{ ev.preventDefault(); dropPanel.classList.add("dragging"); }));
+["dragleave","drop"].forEach(t=>dropPanel.addEventListener(t,(ev)=>{ ev.preventDefault(); dropPanel.classList.remove("dragging"); }));
+dropPanel.addEventListener("drop",(ev)=>{ const f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0]; if(f) loadFile(f); });
+$("csv").addEventListener("input", ()=>{ fileBytes=null; detectColumns(); });
+$("dlcsv").addEventListener("click", ()=>{ if(!lastOutCsv) return; const blob=new Blob([lastOutCsv],{type:"text/csv"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=lastName.replace(/\.csv$/i,"")+"_converted.csv"; a.click(); URL.revokeObjectURL(a.href); });
+$("report").addEventListener("click", ()=>{ if(!lastResult||lastResult.code!==0) return; const blob=new Blob([buildReport()],{type:"text/html"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="labunits-report-"+lastName.replace(/\.csv$/i,"")+".html"; a.click(); URL.revokeObjectURL(a.href); });
+init().catch((err)=>{ $("status").textContent="The converter could not be loaded ("+err.message+"). Check your connection and reload the page."; });
+</script>
+</body>
+</html>
