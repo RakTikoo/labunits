@@ -88,6 +88,8 @@ single fixed factor to convert with. labunits refuses rather than pick one.
 
 That refusal is the product, as much as the conversions are.
 
+**Web page:** https://raktikoo.github.io/tools/labunits/
+
 ## Install
 
 ```console
